@@ -10,3 +10,7 @@ server/backups/
 
 .claude/
 *.log
+
+.vercel
+.env*
+!server/.env.example
