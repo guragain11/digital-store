@@ -87,7 +87,26 @@ async function openPg(url) {
   const ctx = new AsyncLocalStorage() // the client of the transaction we're inside, if any
   const q = (text, params) => (ctx.getStore() || pool).query(text, params)
   const isInsert = (s) => /^\s*INSERT\b/i.test(s) && !/\bRETURNING\b/i.test(s)
-  await pool.query('SELECT 1')
+  // Load the existing schema once (2 queries) so startup can skip CREATE ... IF NOT EXISTS and
+  // column checks for things that already exist: a cold start then costs a handful of round trips, not ~70.
+  const [colRows, idxRows] = await Promise.all([
+    pool.query('SELECT table_name, column_name FROM information_schema.columns WHERE table_schema=current_schema()'),
+    pool.query('SELECT indexname FROM pg_indexes WHERE schemaname=current_schema()'),
+  ])
+  const schema = new Map() // table -> [columns]
+  for (const r of colRows.rows) (schema.get(r.table_name) || schema.set(r.table_name, []).get(r.table_name)).push(r.column_name)
+  const indexes = new Set(idxRows.rows.map((r) => r.indexname))
+  const runDdl = async (stmt) => {
+    const t = stmt.match(/^CREATE TABLE IF NOT EXISTS\s+"?(\w+)/i)
+    if (t && schema.has(t[1].toLowerCase())) return
+    const i = stmt.match(/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS\s+"?(\w+)/i)
+    if (i && indexes.has(i[1].toLowerCase())) return
+    await q(stmt)
+    const a = stmt.match(/^ALTER TABLE\s+"?(\w+)"?\s+ADD COLUMN\s+"?(\w+)/i)
+    if (t) schema.set(t[1].toLowerCase(), (await pool.query('SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1', [t[1].toLowerCase()])).rows.map((r) => r.column_name))
+    else if (i) indexes.add(i[1].toLowerCase())
+    else if (a) schema.get(a[1].toLowerCase())?.push(a[2].toLowerCase())
+  }
   return {
     kind: 'pg',
     pool,
@@ -102,8 +121,13 @@ async function openPg(url) {
         },
       }
     },
-    exec: async (sql) => { const t = toPg(sql).trim(); if (t) await q(t) },
-    columns: async (t) => (await pool.query('SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1', [t])).rows.map((r) => r.column_name),
+    exec: async (sql) => {
+      const t = toPg(sql).trim()
+      if (!t) return
+      // schema batches are run statement by statement so existing objects can be skipped
+      if (/^\s*(CREATE|ALTER)\s/i.test(t)) { for (const s of t.split(/;\s*(?:\n|$)/)) if (s.trim()) await runDdl(s.trim()) } else await q(t)
+    },
+    columns: async (t) => schema.get(t.toLowerCase()) || (await pool.query('SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1', [t])).rows.map((r) => r.column_name),
     async tx(fn) {
       if (ctx.getStore()) return fn()
       const client = await pool.connect()

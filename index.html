@@ -15,7 +15,14 @@
     <meta name="twitter:title" content="Digital Store — Genuine Tech, Best Price in Nepal" />
     <meta name="twitter:description" content="DJI cameras, phones, laptops and audio with official warranty, 0% EMI and fast delivery across Nepal." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Host+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <!-- start loading the product list right away, in parallel with the app code (reused by src/api.js) -->
+    <link rel="preload" href="/api/products" as="fetch" crossorigin="anonymous" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- fonts load without blocking the first paint -->
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Host+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" as="style" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Host+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Host+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
+    <style>#boot{min-height:100vh;background:#f7f5f0}#boot .bar{height:64px;background:#fff;border-bottom:1px solid #ece8df;display:flex;align-items:center;padding:0 24px;font:800 22px system-ui,sans-serif;color:#0f1a3a}#boot .bar b{color:#d62f45}#boot .sp{width:36px;height:36px;margin:30vh auto 0;border:3px solid #e4ded2;border-top-color:#d62f45;border-radius:50%;animation:bs .8s linear infinite}@keyframes bs{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#boot .sp{animation-duration:3s}}</style>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -41,5 +48,5 @@
     }
     </script>
   </head>
-  <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
+  <body><div id="root"><div id="boot" aria-busy="true" aria-label="Loading Digital Store"><div class="bar"><span>digital<b>store</b></span></div><div class="sp"></div></div></div><script type="module" src="/src/main.jsx"></script></body>
 </html>

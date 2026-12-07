@@ -94,6 +94,16 @@ const toProduct = async (r) => (await loadProducts([r]))[0]
 const app = express()
 if (ON_VERCEL) app.set('trust proxy', 1) // real client IP for rate limits
 app.use(express.json({ limit: '100kb' }))
+// Public catalogue/content reads are the same for every visitor, so Vercel's edge (CDN) may keep them:
+// served instantly from the edge, refreshed in the background at most every 30s. Browsers still revalidate,
+// and anything with a login token or ?all=1 (admin) is never edge-cached.
+const EDGE_CACHED = /^\/api\/(products(\/[\w-]+)?|records\/(banners|nav|categories|emi)|content\/\w+|pages\/[\w-]+|social|status)$/
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.headers.authorization && !req.query.all && EDGE_CACHED.test(req.path)) {
+    res.set('Vercel-CDN-Cache-Control', 'max-age=30, stale-while-revalidate=86400')
+  }
+  next()
+})
 const wrap = (fn) => async (req, res) => { try { await fn(req, res) } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Server error' }) } }
 const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '7d' })
 const pubUser = async (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, perms: (await permsOf(u)), role_id: u.role_id || null })

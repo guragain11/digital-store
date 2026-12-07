@@ -1,11 +1,12 @@
 import { Routes, Route, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import Header from './components/Header.jsx'
 import Footer from './components/Footer.jsx'
 import BottomNav from './components/BottomNav.jsx'
 import { Icon } from './components/ui.jsx'
 import { useStore } from './store.jsx'
-import Admin from './pages/Admin.jsx'
+// the admin panel is a separate download, so shoppers don't load it
+const Admin = lazy(() => import('./pages/Admin.jsx'))
 import Home from './pages/Home.jsx'
 import Products from './pages/Products.jsx'
 import Product from './pages/Product.jsx'
@@ -52,7 +53,7 @@ export default function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/account" element={<Account />} />
           <Route path="/account/wishlist" element={<Wishlist />} />
-          <Route path="/admin/*" element={<Admin />} />
+          <Route path="/admin/*" element={<Suspense fallback={null}><Admin /></Suspense>} />
           <Route path="/about" element={<About />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/contact" element={<Contact />} />

@@ -35,11 +35,27 @@ export async function uploadImage(file) {
   return data.image
 }
 
-// Replace the built-in demo catalogue with the live one, in place, so every page sees it.
-// If the API is unreachable the catalogue stays empty.
+// Replace the catalogue with the live one, in place, so every page sees it.
+// The last copy is kept in localStorage so a returning visitor sees the store instantly while a fresh copy loads.
+const CACHE_KEY = 'ns_products_v1'
+export function cachedProducts() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null')
+    if (Array.isArray(c) && c.length) { PRODUCTS.splice(0, PRODUCTS.length, ...c); return true }
+  } catch { /* bad cache */ }
+  return false
+}
+// Returns true when the catalogue changed. Signed-in users (admins editing) skip the edge cache.
 export async function loadProducts() {
   try {
-    const live = await api('/products')
-    if (Array.isArray(live)) PRODUCTS.splice(0, PRODUCTS.length, ...live)
-  } catch { /* offline: keep demo data */ }
+    const url = base + '/products' + (getToken() ? '?t=' + Date.now() : '')
+    const res = await fetch(url) // same request as the <link rel=preload> in index.html, so it is reused
+    if (!res.ok) return false
+    const text = await res.text(), live = JSON.parse(text)
+    if (!Array.isArray(live)) return false
+    const changed = text !== localStorage.getItem(CACHE_KEY)
+    PRODUCTS.splice(0, PRODUCTS.length, ...live)
+    try { localStorage.setItem(CACHE_KEY, text) } catch { /* storage full */ }
+    return changed
+  } catch { return false /* offline: keep what we have */ }
 }
