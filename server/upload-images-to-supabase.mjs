@@ -6,9 +6,11 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { supabaseEnv } from './db.js'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
 if (fs.existsSync(path.join(dir, '.env'))) process.loadEnvFile(path.join(dir, '.env'))
+supabaseEnv()
 const URL_ = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''), KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!URL_ || !KEY) { console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in server/.env first.'); process.exit(1) }
 const BUCKET = 'uploads', H = { authorization: 'Bearer ' + KEY, apikey: KEY }

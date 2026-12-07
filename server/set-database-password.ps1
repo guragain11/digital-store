@@ -22,4 +22,21 @@ $lines = @(
 if ($key) { $lines += "SUPABASE_SERVICE_ROLE_KEY=$key" }
 Set-Content -Path (Join-Path $PSScriptRoot '.env') -Value $lines -Encoding ascii
 Write-Host ''
-Write-Host 'Saved server\.env  - now tell Claude "done".'
+Write-Host 'Saved server\.env'
+
+# Same settings for the live site on Vercel. Vercel cannot reach the IPv6-only direct address,
+# so it uses the transaction pooler (port 6543) of the same database.
+Write-Host 'Saving the settings to the Vercel project (production)...'
+$vercel = @{
+  DATABASE_URL = "postgresql://postgres.${ref}:$enc@aws-1-ap-northeast-2.pooler.supabase.com:6543/postgres"
+  SUPABASE_URL = "https://$ref.supabase.co"
+}
+if ($key) { $vercel.SUPABASE_SERVICE_ROLE_KEY = $key }
+Push-Location (Split-Path $PSScriptRoot -Parent)
+foreach ($name in $vercel.Keys) {
+  npx --yes vercel@latest env add $name --environment production --value $vercel[$name] --sensitive --force --yes *> $null
+  if ($LASTEXITCODE -eq 0) { Write-Host "  $name saved" } else { Write-Host "  $name FAILED (check you are logged in: npx vercel whoami)" }
+}
+Pop-Location
+Write-Host ''
+Write-Host 'All done - now tell Claude "done".'

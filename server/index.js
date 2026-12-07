@@ -2,13 +2,14 @@ import express from 'express'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import crypto from 'node:crypto'
-import { openDb } from './db.js'
+import { openDb, supabaseEnv } from './db.js'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 try { process.loadEnvFile(path.join(__dirname, '.env')) } catch { /* no server/.env file */ }
+supabaseEnv() // accept the Supabase-Vercel integration's variable names
 const PORT = process.env.PORT || 4000
 const ON_VERCEL = !!process.env.VERCEL // serverless: read-only disk, no long-running process
 if (ON_VERCEL && !process.env.JWT_SECRET) throw new Error('Set JWT_SECRET in the Vercel project environment variables')

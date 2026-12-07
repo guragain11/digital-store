@@ -31,6 +31,12 @@ export function toPg(sql) {
   return out
 }
 
+// Names used by the Supabase <-> Vercel integration, mapped onto the ones this app reads.
+export function supabaseEnv(env = process.env) {
+  env.DATABASE_URL ||= env.POSTGRES_URL || ''
+  env.SUPABASE_SERVICE_ROLE_KEY ||= env.SUPABASE_SECRET_KEY || ''
+}
+
 export async function openDb({ url, file }) {
   if (url && !/^postgres(ql)?:\/\//i.test(url)) {
     console.warn('DATABASE_URL is not a postgresql:// connection string; using the local SQLite file instead.')
@@ -71,7 +77,9 @@ async function openPg(url) {
   const { default: pg } = await import('pg')
   pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v))) // bigint (COUNT/SUM) -> number
   pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v))) // numeric -> number
-  const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: process.env.VERCEL ? 3 : 10, idleTimeoutMillis: 30000 })
+  // sslmode in the URL would override the ssl option below (and reject Supabase's certificate chain)
+  const u = new URL(url); for (const k of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'supa']) u.searchParams.delete(k)
+  const pool = new pg.Pool({ connectionString: u.toString(), ssl: { rejectUnauthorized: false }, max: process.env.VERCEL ? 3 : 10, idleTimeoutMillis: 30000 })
   pool.on('error', (e) => console.error('Database pool error:', e.message))
   const ctx = new AsyncLocalStorage() // the client of the transaction we're inside, if any
   const q = (text, params) => (ctx.getStore() || pool).query(text, params)

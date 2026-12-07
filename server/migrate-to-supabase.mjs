@@ -10,11 +10,12 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
-import { openDb, toPg } from './db.js'
+import { openDb, toPg, supabaseEnv } from './db.js'
 
 const dir = path.dirname(fileURLToPath(import.meta.url))
 if (fs.existsSync(path.join(dir, '.env'))) process.loadEnvFile(path.join(dir, '.env'))
-const url = process.env.DATABASE_URL
+supabaseEnv()
+const url = process.env.POSTGRES_URL_NON_POOLING || process.env.DATABASE_URL
 if (!url) { console.error('DATABASE_URL is not set. Add it to server/.env first (see server/.env.example).'); process.exit(1) }
 const reset = process.argv.includes('--reset')
 
