@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "server": "node --no-warnings server/index.js",
-    "db:migrate": "node --no-warnings server/migrate-to-supabase.mjs"
+    "db:migrate": "node --no-warnings server/migrate-to-supabase.mjs",
+    "images:upload": "node --no-warnings server/upload-images-to-supabase.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -22,5 +23,8 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
     "vite": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

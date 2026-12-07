@@ -32,6 +32,10 @@ export function toPg(sql) {
 }
 
 export async function openDb({ url, file }) {
+  if (url && !/^postgres(ql)?:\/\//i.test(url)) {
+    console.warn('DATABASE_URL is not a postgresql:// connection string; using the local SQLite file instead.')
+    url = ''
+  }
   return url ? openPg(url) : openSqlite(file)
 }
 
@@ -67,7 +71,7 @@ async function openPg(url) {
   const { default: pg } = await import('pg')
   pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v))) // bigint (COUNT/SUM) -> number
   pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v))) // numeric -> number
-  const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: 10, idleTimeoutMillis: 30000 })
+  const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: process.env.VERCEL ? 3 : 10, idleTimeoutMillis: 30000 })
   pool.on('error', (e) => console.error('Database pool error:', e.message))
   const ctx = new AsyncLocalStorage() // the client of the transaction we're inside, if any
   const q = (text, params) => (ctx.getStore() || pool).query(text, params)

@@ -10,6 +10,9 @@ import fs from 'node:fs'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 try { process.loadEnvFile(path.join(__dirname, '.env')) } catch { /* no server/.env file */ }
 const PORT = process.env.PORT || 4000
+const ON_VERCEL = !!process.env.VERCEL // serverless: read-only disk, no long-running process
+if (ON_VERCEL && !process.env.JWT_SECRET) throw new Error('Set JWT_SECRET in the Vercel project environment variables')
+if (ON_VERCEL && !process.env.DATABASE_URL) throw new Error('Set DATABASE_URL (Supabase) in the Vercel project environment variables')
 let SECRET = process.env.JWT_SECRET
 if (!SECRET) {
   // dev only: keep a generated secret in a git-ignored file so logins survive restarts
@@ -88,6 +91,7 @@ const toProduct = async (r) => (await loadProducts([r]))[0]
 
 // ---- app ----
 const app = express()
+if (ON_VERCEL) app.set('trust proxy', 1) // real client IP for rate limits
 app.use(express.json({ limit: '100kb' }))
 const wrap = (fn) => async (req, res) => { try { await fn(req, res) } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Server error' }) } }
 const sign = (u) => jwt.sign({ id: u.id, role: u.role }, SECRET, { expiresIn: '7d' })
@@ -345,8 +349,14 @@ app.patch('/api/admin/products/:id/stock', ...admin, wrap(async (req, res) => {
 }))
 
 // Image upload: raw body, type decided by magic bytes (never trust the client's content-type), 5MB cap.
+// Stored in Supabase Storage (bucket "uploads") when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set,
+// otherwise in server/uploads. Either way the image path saved in the database is /uploads/<name>.
 const UPLOADS = path.join(__dirname, 'uploads')
-fs.mkdirSync(UPLOADS, { recursive: true })
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''), SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+const SB_BUCKET = 'uploads', useStorage = !!(SB_URL && SB_KEY)
+if (ON_VERCEL && !useStorage) console.warn('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set: image uploads will fail on Vercel')
+try { fs.mkdirSync(UPLOADS, { recursive: true }) } catch { /* read-only disk (Vercel) */ }
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 const sniff = (b) => {
   if (b.length > 12 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg'
   if (b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png'
@@ -357,10 +367,18 @@ app.post('/api/admin/upload', ...admin, express.raw({ type: () => true, limit: '
   const ext = Buffer.isBuffer(req.body) ? sniff(req.body) : null
   if (!ext) return res.status(400).json({ error: 'Upload a JPG, PNG or WebP image (max 5 MB)' })
   const name = crypto.randomBytes(12).toString('hex') + '.' + ext
-  fs.writeFileSync(path.join(UPLOADS, name), req.body)
+  if (useStorage) {
+    const r = await fetch(`${SB_URL}/storage/v1/object/${SB_BUCKET}/${name}`, { method: 'POST', headers: { authorization: 'Bearer ' + SB_KEY, apikey: SB_KEY, 'content-type': MIME[ext], 'cache-control': '604800' }, body: req.body })
+    if (!r.ok) { console.error('Storage upload failed', r.status, await r.text().catch(() => '')); return res.status(502).json({ error: 'Could not store the image. Try again.' }) }
+  } else fs.writeFileSync(path.join(UPLOADS, name), req.body)
   res.status(201).json({ image: '/uploads/' + name })
 }))
 app.use('/uploads', express.static(UPLOADS, { maxAge: '7d', index: false, setHeaders: (r) => r.setHeader('X-Content-Type-Options', 'nosniff') }))
+// not on this disk: send the browser to the public copy in Supabase Storage
+app.get('/uploads/:name', (req, res) => {
+  if (!SB_URL || !/^[\w.-]+$/.test(req.params.name)) return res.status(404).end()
+  res.set('Cache-Control', 'public, max-age=604800').redirect(301, `${SB_URL}/storage/v1/object/public/${SB_BUCKET}/${req.params.name}`)
+})
 app.use((err, req, res, next) => (err.type === 'entity.too.large' ? res.status(413).json({ error: 'Image too large (max 5 MB)' }) : next(err)))
 
 /* ---------- content (pages, seo, blog, faqs) ---------- */
@@ -619,9 +637,9 @@ app.post('/api/admin/districts/bulk', ...admin, wrap(async (req, res) => {
 
 // SQLite snapshot backups (database only)
 const BACKUPS = path.join(__dirname, 'backups')
-fs.mkdirSync(BACKUPS, { recursive: true })
+try { fs.mkdirSync(BACKUPS, { recursive: true }) } catch { /* read-only disk (Vercel) */ }
 const backupName = (n) => /^backup-[0-9TZ-]+\.db$/.test(n) ? n : null
-app.get('/api/admin/backups', ...admin, wrap(async (_, res) => res.json(fs.readdirSync(BACKUPS).filter(backupName).sort().reverse().map((n) => ({ name: n, size: fs.statSync(path.join(BACKUPS, n)).size, created: fs.statSync(path.join(BACKUPS, n)).mtime })))))
+app.get('/api/admin/backups', ...admin, wrap(async (_, res) => res.json((fs.existsSync(BACKUPS) ? fs.readdirSync(BACKUPS) : []).filter(backupName).sort().reverse().map((n) => ({ name: n, size: fs.statSync(path.join(BACKUPS, n)).size, created: fs.statSync(path.join(BACKUPS, n)).mtime })))))
 app.post('/api/admin/backups', ...admin, wrap(async (req, res) => {
   if (db.kind === 'pg') return res.status(400).json({ error: 'The store now runs on Supabase. Backups are taken automatically there (Supabase dashboard › Database › Backups).' })
   const name = 'backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.db'
@@ -952,4 +970,5 @@ app.patch('/api/admin/users/:id', ...admin, wrap(async (req, res) => {
 app.post('/api/admin/orders', ...admin, wrap(async (req, res) => (await createOrder({ ...req.body, __by: req.user.id }, null, res))))
 
 app.use('/api', (_, res) => res.status(404).json({ error: 'Not found' }))
-app.listen(PORT, '127.0.0.1', () => console.log(`API on http://127.0.0.1:${PORT}`))
+if (!ON_VERCEL) app.listen(PORT, '127.0.0.1', () => console.log(`API on http://127.0.0.1:${PORT}`))
+export default app // Vercel serverless entry (api/index.js)
