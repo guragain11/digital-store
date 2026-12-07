@@ -1,0 +1,15 @@
+# Never upload local secrets, the local database, or local-only folders to Vercel
+.env
+.env.*
+**/.env
+**/.env.*
+!server/.env.example
+server/store.db*
+server/.jwt_secret
+server/backups
+server/uploads
+server/first-run.log
+*.log
+node_modules
+dist
+.claude
