@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import ProductCard from '../components/ProductCard.jsx'
 import { Icon, Reveal, useCountdown } from '../components/ui.jsx'
-import { api } from '../api.js'
 import { BANNERS, CATEGORIES, PRODUCTS, U, rs, discount } from '../data.js'
 import { useRef } from 'react'
 
@@ -72,15 +71,9 @@ export default function Home() {
   const trust = lines(cms.trust?.items)
   const [slide, setSlide] = useState(0)
   const [paused, setPaused] = useState(false)
-  const [slides, setSlides] = useState(BANNERS)
-  const [side, setSide] = useState([])
-  useEffect(() => {
-    api('/records/banners').then((r) => {
-      const mine = (r || []).filter((b) => b.placement === 'home_hero' && b.image).slice(0, 6)
-      if (mine.length) { setSlides(mine.map((b) => ({ ...b, img: null }))); setSlide(0) }
-      setSide((r || []).filter((b) => b.placement === 'home_side' && b.image).slice(0, 2))
-    }).catch(() => {})
-  }, [])
+  // banners come from the database (Admin > Banners), loaded with the catalogue before the first paint
+  const slides = BANNERS.filter((b) => b.placement === 'home_hero' && b.image).slice(0, 6)
+  const side = BANNERS.filter((b) => b.placement === 'home_side' && b.image).slice(0, 2)
   const go = (d) => setSlide((x) => (x + d + slides.length) % slides.length)
   const [h, m, s] = useCountdown(36)
   useEffect(() => {
@@ -100,16 +93,7 @@ export default function Home() {
   return (
     <>
       <h1 className="sr">Authentic tech gadgets, delivered across Nepal</h1>
-      {!slides.length ? (
-        <section className="container hero">
-          <div className="emptyhero">
-            <span className="kicker light">Digital Store</span>
-            <h2>Authentic tech, delivered across Nepal.</h2>
-            <p>{PRODUCTS.length ? 'Browse the latest phones, laptops, audio and more.' : "We're stocking the shelves. New products are on their way — check back soon."}</p>
-            <div className="row wrap">{PRODUCTS.length ? <Link to="/products" className="btn accent lg">Shop all products <Icon n="arrow" size={18} /></Link> : <Link to="/contact" className="btn accent lg">Contact us <Icon n="arrow" size={18} /></Link>}</div>
-          </div>
-        </section>
-      ) : (
+      {slides.length > 0 && (
       <section className={'container phero' + (side.length ? '' : ' solo')} aria-roledescription="carousel" aria-label="Featured promotions">
         <div className="pslider" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
           {slides.map((b, i) => <PromoCard key={b.title + i} b={b} big on={i === slide} first={i === 0} />)}
@@ -123,11 +107,13 @@ export default function Home() {
       </section>
       )}
 
+      {trust.length > 0 && (
       <section className="container perks trustbar" aria-label="Why shop with us">
-        {(trust.length ? trust.map(([t, sub], k) => [PERK_ICONS[k % PERK_ICONS.length], t, sub || '']) : [['shield', 'Official product', '100% authentic'], ['card', 'EMI available', '0% up to 12 mo'], ['refresh', 'Easy exchange', '7-day returns'], ['truck', 'Fast delivery', 'Across Nepal'], ['lock', 'Secure payment', 'Encrypted checkout']]).map(([i, t, sub], k) => (
+        {trust.map(([t, sub], k) => [PERK_ICONS[k % PERK_ICONS.length], t, sub || '']).map(([i, t, sub], k) => (
           <Reveal key={t + k} delay={k * 70} className="perk"><span><Icon n={i} size={22} /></span><b>{t}</b><small>{sub}</small></Reveal>
         ))}
       </section>
+      )}
 
       {!PRODUCTS.length && (
         <section className="container section">
