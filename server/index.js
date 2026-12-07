@@ -393,11 +393,19 @@ app.post('/api/admin/upload', ...admin, express.raw({ type: () => true, limit: '
 }))
 app.use('/uploads', express.static(UPLOADS, { maxAge: '7d', index: false, setHeaders: (r) => r.setHeader('X-Content-Type-Options', 'nosniff') }))
 // not on this disk: send the browser to the public copy in Supabase Storage
-// (uploads/<name> or a smaller copy uploads/w500/<name>)
-app.get(/^\/uploads\/((?:w\d+\/)?[\w.-]+)$/, (req, res) => {
+// (uploads/<name> or a smaller copy uploads/w500/<name>). On Vercel the image is fetched here (same region as
+// Supabase) and passed through, so Vercel's edge can keep it: every later request is served from the edge.
+// Image names never change content (a new upload gets a new name), so they can be cached for a long time.
+app.get(/^\/uploads\/((?:w\d+\/)?[\w.-]+)$/, wrap(async (req, res) => {
   if (!SB_URL) return res.status(404).end()
-  res.set('Cache-Control', 'public, max-age=604800').redirect(301, `${SB_URL}/storage/v1/object/public/${SB_BUCKET}/${req.params[0]}`)
-})
+  const src = `${SB_URL}/storage/v1/object/public/${SB_BUCKET}/${req.params[0]}`
+  if (!ON_VERCEL) return res.set('Cache-Control', 'public, max-age=604800').redirect(301, src)
+  const r = await fetch(src)
+  if (!r.ok) return res.status(r.status === 400 || r.status === 404 ? 404 : 502).set('Cache-Control', 'no-store').end()
+  res.set({ 'Content-Type': r.headers.get('content-type') || 'image/webp', 'Cache-Control': 'public, max-age=2592000, immutable',
+    'Vercel-CDN-Cache-Control': 'max-age=31536000', 'X-Content-Type-Options': 'nosniff' })
+  res.end(Buffer.from(await r.arrayBuffer()))
+}))
 app.use((err, req, res, next) => (err.type === 'entity.too.large' ? res.status(413).json({ error: 'Image too large (max 5 MB)' }) : next(err)))
 
 /* ---------- content (pages, seo, blog, faqs) ---------- */

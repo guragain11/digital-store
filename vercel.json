@@ -14,8 +14,8 @@
       "destination": "/api"
     },
     {
-      "source": "/uploads/:path*",
-      "destination": "https://ibxthulqypqdynmvhcdv.supabase.co/storage/v1/object/public/uploads/:path*"
+      "source": "/uploads/(.*)",
+      "destination": "/api"
     },
     {
       "source": "/(.*)",
@@ -32,19 +32,6 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
-        }
-      ]
-    },
-    {
-      "source": "/uploads/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=2592000, stale-while-revalidate=86400"
-        },
-        {
-          "key": "Vercel-CDN-Cache-Control",
-          "value": "max-age=31536000"
         }
       ]
     }
