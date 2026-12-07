@@ -1,0 +1,12 @@
+node_modules
+dist
+server/store.db*
+.env
+
+server/uploads/
+server/first-run.log
+server/.jwt_secret
+server/backups/
+
+.claude/
+*.log
