@@ -6,6 +6,15 @@ import { StoreProvider } from './store.jsx'
 import './styles.css'
 import { cachedProducts, loadProducts } from './api.js'
 
+// If a smaller copy of an image is missing, fall back to the original once.
+document.addEventListener('error', (e) => {
+  const img = e.target
+  if (img?.tagName === 'IMG' && /\/uploads\/w\d+\//.test(img.src) && !img.dataset.orig) {
+    img.dataset.orig = '1'
+    img.src = img.src.replace(/\/uploads\/w\d+\//, '/uploads/')
+  }
+}, true)
+
 const root = ReactDOM.createRoot(document.getElementById('root'))
 // `version` remounts the pages (not the cart/store) when a newer catalogue arrives
 const render = (version) => root.render(

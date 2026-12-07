@@ -62,7 +62,7 @@ function PromoCard({ b, big, on, first }) {
           {big && price >= 20000 && <small className="pemi">EMI from <b>{npr(price / 12)}</b>/month</small>}</div>}
         {big && <span className="pcta">{b.cta || 'Shop now'} <Icon n="arrow" size={16} /></span>}
       </div>
-      <img src={b.image} alt={p?.name || b.title} fetchpriority={first ? 'high' : 'low'} />
+      <img src={U(b.image, big ? 1000 : 500)} alt={p?.name || b.title} fetchpriority={first ? 'high' : 'low'} decoding="async" />
     </CmsLink>
   )
 }

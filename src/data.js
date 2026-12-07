@@ -66,7 +66,12 @@ Not sure which filter or mount fits your camera? Check the "Fits" line on each p
 
 export const BRANDS = ['DJI', 'Insta360', 'Samsung', 'Apple', 'K&F Concept']
 
-export const U = (id, w = 700) => (id && /^(\/|https?:)/.test(id) ? id : `https://images.unsplash.com/photo-${id}?w=${w}&q=75&auto=format&fit=crop`)
+// Image URL for a display width. Our uploads have smaller copies (uploads/w500/<name>, uploads/w1000/<name>,
+// made by server/images.js), so cards download ~10x less than the 1440px originals.
+export const U = (id, w = 700) => {
+  if (id && /^\/uploads\/[\w.-]+$/.test(id)) return w <= 500 ? id.replace('/uploads/', '/uploads/w500/') : w <= 1000 ? id.replace('/uploads/', '/uploads/w1000/') : id
+  return id && /^(\/|https?:)/.test(id) ? id : `https://images.unsplash.com/photo-${id}?w=${w}&q=75&auto=format&fit=crop`
+}
 
 export const PRODUCTS = []
 

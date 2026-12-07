@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import crypto from 'node:crypto'
 import { openDb, supabaseEnv } from './db.js'
+import { SIZES, resizeImage } from './images.js'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -378,17 +379,24 @@ app.post('/api/admin/upload', ...admin, express.raw({ type: () => true, limit: '
   const ext = Buffer.isBuffer(req.body) ? sniff(req.body) : null
   if (!ext) return res.status(400).json({ error: 'Upload a JPG, PNG or WebP image (max 5 MB)' })
   const name = crypto.randomBytes(12).toString('hex') + '.' + ext
-  if (useStorage) {
-    const r = await fetch(`${SB_URL}/storage/v1/object/${SB_BUCKET}/${name}`, { method: 'POST', headers: { authorization: 'Bearer ' + SB_KEY, apikey: SB_KEY, 'content-type': MIME[ext], 'cache-control': '604800' }, body: req.body })
-    if (!r.ok) { console.error('Storage upload failed', r.status, await r.text().catch(() => '')); return res.status(502).json({ error: 'Could not store the image. Try again.' }) }
-  } else fs.writeFileSync(path.join(UPLOADS, name), req.body)
+  // original + smaller copies (uploads/w500/<name>, uploads/w1000/<name>) that the shop pages use
+  const files = [[name, req.body, MIME[ext]]]
+  try { for (const w of SIZES) files.push([`w${w}/${name}`, await resizeImage(req.body, w), 'image/webp']) }
+  catch (e) { console.error('Resize failed', e.message); return res.status(400).json({ error: 'Could not read that image. Try another file.' }) }
+  for (const [key, body, type] of files) {
+    if (useStorage) {
+      const r = await fetch(`${SB_URL}/storage/v1/object/${SB_BUCKET}/${key}`, { method: 'POST', headers: { authorization: 'Bearer ' + SB_KEY, apikey: SB_KEY, 'content-type': type, 'cache-control': '31536000' }, body })
+      if (!r.ok) { console.error('Storage upload failed', r.status, await r.text().catch(() => '')); return res.status(502).json({ error: 'Could not store the image. Try again.' }) }
+    } else { fs.mkdirSync(path.dirname(path.join(UPLOADS, key)), { recursive: true }); fs.writeFileSync(path.join(UPLOADS, key), body) }
+  }
   res.status(201).json({ image: '/uploads/' + name })
 }))
 app.use('/uploads', express.static(UPLOADS, { maxAge: '7d', index: false, setHeaders: (r) => r.setHeader('X-Content-Type-Options', 'nosniff') }))
 // not on this disk: send the browser to the public copy in Supabase Storage
-app.get('/uploads/:name', (req, res) => {
-  if (!SB_URL || !/^[\w.-]+$/.test(req.params.name)) return res.status(404).end()
-  res.set('Cache-Control', 'public, max-age=604800').redirect(301, `${SB_URL}/storage/v1/object/public/${SB_BUCKET}/${req.params.name}`)
+// (uploads/<name> or a smaller copy uploads/w500/<name>)
+app.get(/^\/uploads\/((?:w\d+\/)?[\w.-]+)$/, (req, res) => {
+  if (!SB_URL) return res.status(404).end()
+  res.set('Cache-Control', 'public, max-age=604800').redirect(301, `${SB_URL}/storage/v1/object/public/${SB_BUCKET}/${req.params[0]}`)
 })
 app.use((err, req, res, next) => (err.type === 'entity.too.large' ? res.status(413).json({ error: 'Image too large (max 5 MB)' }) : next(err)))
 
